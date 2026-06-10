@@ -1,0 +1,290 @@
+{
+  "info": {
+    "name": "ViXa CIAM Onboarding (FastAPI MVP)",
+    "description": "Full critical path + all 17 workflows. Requests are ordered; test scripts auto-capture customer_id, OTP codes, MFA code, access token and intent id into collection variables, so you can just press Run. Start the API first: uvicorn app.main:app",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Collection-level test: every request is checked against its expected status code,",
+          "// so each request shows a green PASS in the Runner.",
+          "var expected = {",
+          "  '1. Register (identity + org + site)': 201,",
+          "  '2. Send Email OTP': 200,",
+          "  '3. Verify Email': 200,",
+          "  '4. Send Mobile OTP': 200,",
+          "  '5. Verify Mobile': 200,",
+          "  '6. Card Verify (1-euro hold, 3DS)': 200,",
+          "  '7. Login - step 1 (triggers MFA, expect 401)': 401,",
+          "  '8. Login - step 2 (with MFA code)': 200,",
+          "  '9. Open premium product (expect 403 - not subscribed yet)': 403,",
+          "  '10. Subscribe (returns pending intent)': 202,",
+          "  '11. Payment Webhook (confirm -> async licence)': 200,",
+          "  '12. Re-login step 1 (new MFA)': 401,",
+          "  '13. Re-login step 2 (token now has new entitlement)': 200,",
+          "  '14. Open premium product (expect 200 now)': 200,",
+          "  '15. Products Home (entitled tiles)': 200,",
+          "  '16. Admin Console': 200,",
+          "  '17. Create Department (workflow 14)': 201,",
+          "  '18. Update Payment Method (workflow 9)': 200,",
+          "  '19. Domain Records (workflow 10)': 200,",
+          "  '20. Domain Verify (workflow 11)': 200,",
+          "  '21. Suspend Account (workflow 17)': 200,",
+          "  '22. Audit Log (immutable, hash-chained)': 200",
+          "};",
+          "var name = pm.info.requestName;",
+          "var want = expected[name];",
+          "if (want !== undefined) {",
+          "  pm.test('Status ' + want + ' as expected', function () {",
+          "    pm.expect(pm.response.code).to.eql(want);",
+          "  });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "email", "value": "founder@acme.example.com" },
+    { "key": "password", "value": "supersecret1" },
+    { "key": "customer_id", "value": "" },
+    { "key": "organisation_id", "value": "" },
+    { "key": "saga_id", "value": "" },
+    { "key": "otp_code", "value": "" },
+    { "key": "mfa_code", "value": "" },
+    { "key": "access_token", "value": "" },
+    { "key": "intent_id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Register (identity + org + site)",
+      "event": [
+        { "listen": "test", "script": { "exec": [
+          "var j = pm.response.json();",
+          "pm.collectionVariables.set('customer_id', j.customer_id);",
+          "pm.collectionVariables.set('organisation_id', j.organisation_id);",
+          "pm.collectionVariables.set('saga_id', j.saga_id);",
+          "pm.test('registered', function(){ pm.response.to.have.status(201); });"
+        ], "type": "text/javascript" } }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "url": { "raw": "{{baseUrl}}/onboarding/register", "host": ["{{baseUrl}}"], "path": ["onboarding","register"] },
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"full_name\": \"Ada Founder\",\n  \"recaptcha_token\": \"human\",\n  \"organisation\": {\n    \"name\": \"Acme Ltd\", \"country\": \"UK\", \"city\": \"London\",\n    \"address\": \"1 High St\", \"postcode\": \"EC1A1BB\",\n    \"telephone\": \"+44200000000\", \"directors\": [\"Ada Founder\"]\n  },\n  \"sites\": [ { \"name\": \"HQ\", \"location\": \"London\", \"responsible_manager\": \"Ada\" } ]\n}" }
+      }
+    },
+    {
+      "name": "2. Send Email OTP",
+      "event": [ { "listen": "test", "script": { "exec": [
+        "pm.collectionVariables.set('otp_code', pm.response.json().dev_code);"
+      ], "type": "text/javascript" } } ],
+      "request": {
+        "method": "POST",
+        "url": { "raw": "{{baseUrl}}/verification/email/send?customer_id={{customer_id}}", "host": ["{{baseUrl}}"], "path": ["verification","email","send"], "query": [ { "key": "customer_id", "value": "{{customer_id}}" } ] }
+      }
+    },
+    {
+      "name": "3. Verify Email",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "url": { "raw": "{{baseUrl}}/verification/verify", "host": ["{{baseUrl}}"], "path": ["verification","verify"] },
+        "body": { "mode": "raw", "raw": "{ \"customer_id\": \"{{customer_id}}\", \"channel\": \"email\", \"code\": \"{{otp_code}}\" }" }
+      }
+    },
+    {
+      "name": "4. Send Mobile OTP",
+      "event": [ { "listen": "test", "script": { "exec": [
+        "pm.collectionVariables.set('otp_code', pm.response.json().dev_code);"
+      ], "type": "text/javascript" } } ],
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "url": { "raw": "{{baseUrl}}/verification/mobile/send", "host": ["{{baseUrl}}"], "path": ["verification","mobile","send"] },
+        "body": { "mode": "raw", "raw": "{ \"customer_id\": \"{{customer_id}}\", \"mobile_number\": \"+44700000000\" }" }
+      }
+    },
+    {
+      "name": "5. Verify Mobile",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "url": { "raw": "{{baseUrl}}/verification/verify", "host": ["{{baseUrl}}"], "path": ["verification","verify"] },
+        "body": { "mode": "raw", "raw": "{ \"customer_id\": \"{{customer_id}}\", \"channel\": \"mobile\", \"code\": \"{{otp_code}}\" }" }
+      }
+    },
+    {
+      "name": "6. Card Verify (1-euro hold, 3DS)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "url": { "raw": "{{baseUrl}}/payments/card/verify", "host": ["{{baseUrl}}"], "path": ["payments","card","verify"] },
+        "body": { "mode": "raw", "raw": "{ \"customer_id\": \"{{customer_id}}\", \"organisation_id\": \"{{organisation_id}}\", \"card_token\": \"tok_visa\", \"threed_secure_otp\": \"123456\" }" }
+      }
+    },
+    {
+      "name": "7. Login - step 1 (triggers MFA, expect 401)",
+      "event": [ { "listen": "test", "script": { "exec": [
+        "var j = pm.response.json();",
+        "if (j.detail && j.detail.dev_mfa_code) { pm.collectionVariables.set('mfa_code', j.detail.dev_mfa_code); }",
+        "pm.test('MFA required', function(){ pm.response.to.have.status(401); });"
+      ], "type": "text/javascript" } } ],
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth","login"] },
+        "body": { "mode": "raw", "raw": "{ \"email\": \"{{email}}\", \"password\": \"{{password}}\" }" }
+      }
+    },
+    {
+      "name": "8. Login - step 2 (with MFA code)",
+      "event": [ { "listen": "test", "script": { "exec": [
+        "var j = pm.response.json();",
+        "pm.collectionVariables.set('access_token', j.access_token);",
+        "pm.test('logged in', function(){ pm.response.to.have.status(200); });",
+        "console.log('entitlements:', JSON.stringify(j.entitlements));"
+      ], "type": "text/javascript" } } ],
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth","login"] },
+        "body": { "mode": "raw", "raw": "{ \"email\": \"{{email}}\", \"password\": \"{{password}}\", \"mfa_code\": \"{{mfa_code}}\" }" }
+      }
+    },
+    {
+      "name": "9. Open premium product (expect 403 - not subscribed yet)",
+      "request": {
+        "method": "GET",
+        "header": [ { "key": "Authorization", "value": "Bearer {{access_token}}" } ],
+        "url": { "raw": "{{baseUrl}}/products/vixa_xdr_xsiam/open", "host": ["{{baseUrl}}"], "path": ["products","vixa_xdr_xsiam","open"] }
+      }
+    },
+    {
+      "name": "10. Subscribe (returns pending intent)",
+      "event": [ { "listen": "test", "script": { "exec": [
+        "pm.collectionVariables.set('intent_id', pm.response.json().intent_id);"
+      ], "type": "text/javascript" } } ],
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "url": { "raw": "{{baseUrl}}/payments/subscribe", "host": ["{{baseUrl}}"], "path": ["payments","subscribe"] },
+        "body": { "mode": "raw", "raw": "{ \"organisation_id\": \"{{organisation_id}}\", \"product\": \"vixa_xdr_xsiam\" }" }
+      }
+    },
+    {
+      "name": "11. Payment Webhook (confirm -> async licence)",
+      "request": {
+        "method": "POST",
+        "url": { "raw": "{{baseUrl}}/payments/webhook?event_type=payment_intent.succeeded&intent_id={{intent_id}}", "host": ["{{baseUrl}}"], "path": ["payments","webhook"], "query": [ { "key": "event_type", "value": "payment_intent.succeeded" }, { "key": "intent_id", "value": "{{intent_id}}" } ] }
+      }
+    },
+    {
+      "name": "12. Re-login step 1 (new MFA)",
+      "event": [ { "listen": "test", "script": { "exec": [
+        "var j = pm.response.json();",
+        "if (j.detail && j.detail.dev_mfa_code) { pm.collectionVariables.set('mfa_code', j.detail.dev_mfa_code); }"
+      ], "type": "text/javascript" } } ],
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth","login"] },
+        "body": { "mode": "raw", "raw": "{ \"email\": \"{{email}}\", \"password\": \"{{password}}\" }" }
+      }
+    },
+    {
+      "name": "13. Re-login step 2 (token now has new entitlement)",
+      "event": [ { "listen": "test", "script": { "exec": [
+        "var j = pm.response.json();",
+        "pm.collectionVariables.set('access_token', j.access_token);",
+        "pm.test('xdr entitled', function(){ pm.expect(j.entitlements).to.include('vixa_xdr_xsiam'); });"
+      ], "type": "text/javascript" } } ],
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth","login"] },
+        "body": { "mode": "raw", "raw": "{ \"email\": \"{{email}}\", \"password\": \"{{password}}\", \"mfa_code\": \"{{mfa_code}}\" }" }
+      }
+    },
+    {
+      "name": "14. Open premium product (expect 200 now)",
+      "request": {
+        "method": "GET",
+        "header": [ { "key": "Authorization", "value": "Bearer {{access_token}}" } ],
+        "url": { "raw": "{{baseUrl}}/products/vixa_xdr_xsiam/open", "host": ["{{baseUrl}}"], "path": ["products","vixa_xdr_xsiam","open"] }
+      }
+    },
+    {
+      "name": "15. Products Home (entitled tiles)",
+      "request": {
+        "method": "GET",
+        "header": [ { "key": "Authorization", "value": "Bearer {{access_token}}" } ],
+        "url": { "raw": "{{baseUrl}}/products/home", "host": ["{{baseUrl}}"], "path": ["products","home"] }
+      }
+    },
+    {
+      "name": "16. Admin Console",
+      "request": {
+        "method": "GET",
+        "header": [ { "key": "Authorization", "value": "Bearer {{access_token}}" } ],
+        "url": { "raw": "{{baseUrl}}/admin/console", "host": ["{{baseUrl}}"], "path": ["admin","console"] }
+      }
+    },
+    {
+      "name": "17. Create Department (workflow 14)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{access_token}}" } ],
+        "url": { "raw": "{{baseUrl}}/organisation/departments", "host": ["{{baseUrl}}"], "path": ["organisation","departments"] },
+        "body": { "mode": "raw", "raw": "{ \"organisation_id\": \"{{organisation_id}}\", \"name\": \"Engineering\" }" }
+      }
+    },
+    {
+      "name": "18. Update Payment Method (workflow 9)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{access_token}}" } ],
+        "url": { "raw": "{{baseUrl}}/payments/method", "host": ["{{baseUrl}}"], "path": ["payments","method"] },
+        "body": { "mode": "raw", "raw": "{ \"organisation_id\": \"{{organisation_id}}\", \"card_token\": \"tok_mastercard\", \"threed_secure_otp\": \"123456\" }" }
+      }
+    },
+    {
+      "name": "19. Domain Records (workflow 10)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "url": { "raw": "{{baseUrl}}/verification/domain/records", "host": ["{{baseUrl}}"], "path": ["verification","domain","records"] },
+        "body": { "mode": "raw", "raw": "{ \"organisation_id\": \"{{organisation_id}}\", \"domain\": \"acme.example.com\" }" }
+      }
+    },
+    {
+      "name": "20. Domain Verify (workflow 11)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "url": { "raw": "{{baseUrl}}/verification/domain/verify", "host": ["{{baseUrl}}"], "path": ["verification","domain","verify"] },
+        "body": { "mode": "raw", "raw": "{ \"organisation_id\": \"{{organisation_id}}\" }" }
+      }
+    },
+    {
+      "name": "21. Suspend Account (workflow 17)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{access_token}}" } ],
+        "url": { "raw": "{{baseUrl}}/admin/account/state", "host": ["{{baseUrl}}"], "path": ["admin","account","state"] },
+        "body": { "mode": "raw", "raw": "{ \"customer_id\": \"{{customer_id}}\", \"state\": \"suspended\" }" }
+      }
+    },
+    {
+      "name": "22. Audit Log (immutable, hash-chained)",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/audit", "host": ["{{baseUrl}}"], "path": ["audit"] }
+      }
+    }
+  ]
+}
